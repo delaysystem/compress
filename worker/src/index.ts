@@ -23,6 +23,14 @@ let cachedDicts:
 	| undefined;
 
 const isolateCache = new ExpansionCache(512);
+let cachedPool: ReturnType<typeof buildProviderPoolFromEnv> | undefined;
+
+function getProviderPool(env: Env) {
+	if (cachedPool === undefined) {
+		cachedPool = buildProviderPoolFromEnv(env);
+	}
+	return cachedPool;
+}
 
 function getDicts() {
 	if (cachedDicts === undefined) {
@@ -50,7 +58,7 @@ function buildDeps(env: Env): AppDeps {
 		dicts: dicts.byVersion,
 		markers: dicts.markers,
 		cache: isolateCache,
-		llm: buildProviderPoolFromEnv(env, { hedgeAfterMs: 350 }),
+		llm: getProviderPool(env),
 		loadSpans: async (kbVersion: string) => {
 			if (env.SPAN_KV === undefined) {
 				return { ok: false as const, reason: 'not-configured' as const };
