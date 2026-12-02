@@ -1,0 +1,74 @@
+# Production SLOs & Alerting Rules for support-compressor.
+# Source log stream: Cloudflare Workers structured JSON logs (event == "http_request").
+# Canary kill thresholds mirror worker/src/config.ts verbatim.
+
+service: support-compressor
+log_schema:
+  event: http_request
+  fields:
+    - requestId
+    - method
+    - path
+    - status
+    - durationMs
+    - keyId
+    - tier         # fast-realizer | cache | llm | template
+    - provider
+    - authReason
+    - rateLimited
+
+slos:
+  availability:
+    target: 0.999
+    window: 30d
+    sli: "count(path in ['/expand', '/expand/stream'] and status < 500) / count(path in ['/expand', '/expand/stream'])"
+  latency_p50_ms:
+    target: 10
+    window: 7d
+  latency_p95_ms:
+    target: 250    # matches config.FAST_LATENCY_BUDGET_MS
+    window: 7d
+  latency_p99_ms:
+    target: 1000
+    window: 7d
+  quality_direct_or_fast_ratio:
+    target: 0.90
+    window: 7d
+    sli: "count(tier in ['fast-realizer', 'cache', 'llm']) / count(status == 200)"
+
+alerts:
+  - name: high-5xx-error-rate
+    severity: critical
+    window: 5m
+    condition: "rate(status >= 500) / rate(path in ['/expand', '/expand/stream']) > 0.01"
+    action: page-oncall-and-rollback-canary
+
+  - name: latency-p95-breach
+    severity: warning
+    window: 5m
+    condition: "p95(durationMs where path == '/expand') > 500"
+    action: notify-oncall
+
+  - name: canary-p99-regression
+    severity: critical
+    window: 10m
+    condition: "(canary_p99_ms - baseline_p99_ms) / baseline_p99_ms > 0.10" # config.CANARY_P99_RISE
+    action: rollback-canary
+
+  - name: high-template-fallback-rate
+    severity: warning
+    window: 15m
+    condition: "rate(tier == 'template') / rate(status == 200) > 0.10"
+    action: check-upstream-llm-providers
+
+  - name: auth-or-ratelimit-spike
+    severity: warning
+    window: 5m
+    condition: "count(status in [401, 429]) > 250"
+    action: inspect-edge-waf-and-rotate-compromised-keys
+
+  - name: readiness-probe-failing
+    severity: critical
+    window: 2m
+    condition: "http_probe('/ready').status != 200"
+    action: page-oncall

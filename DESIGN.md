@@ -13,7 +13,7 @@
   - **Decompression Latency (n=100):** `0.41ms` p50 total (`199×` lower p50 than baseline `297.14ms → 1.49ms` on paired n=20).
   - **72% Deterministic Sub-ms Resolution:** Tier 1 `realizer.ts` resolves 72/100 replies with zero LLM calls (`parseDecodeMs: 0.19ms`, `fastPathMs: 0.27ms`).
   - **Quality & Reliability:** `100/100` end-to-end validator pass (`88/100` direct, `25/25` fresh-key holdout, `404/404` tests passing, `0` errors).
-  - **Stack:** Cloudflare Workers (TypeScript), `llama.cpp`, finetuned `LiquidAI/LFM3-1.7B` (`red-ware/lfm3-expand-v13b`), latency-ranked multi-provider failover (`groq`, `anyapi`, `opentyphoon`, `openrouter`, `dreamprompting`), BSL 1.1 license.
+  - **Stack:** Cloudflare Workers (TypeScript), `llama.cpp`, finetuned `LiquidAI/LFM3-1.7B` (`red-ware/lfm3-expand-v13b`), latency-ranked multi-provider failover (`groq`, `anyapi`, `opentyphoon`, `openrouter`, `dreamprompting`), Apache 2.0 license.
 
 ---
 

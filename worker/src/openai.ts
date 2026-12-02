@@ -4,7 +4,7 @@
 // tomorrow. Timeout + error conventions mirror gemini.ts; finish reasons
 // normalize to the validator's vocabulary (STOP / MAX_TOKENS).
 
-import type { FetchFn, TokenUsage } from './gemini.ts';
+import { defaultFetch, type FetchFn, type TokenUsage } from './gemini.ts';
 import { parseSseEvents } from './sse.ts';
 import { type OpenAIStreamChunk, openaiChunkToDeltas } from './streaming.ts';
 
@@ -66,7 +66,7 @@ export class OpenAIChatClient {
 			throw new Error('openai: empty baseUrl');
 		}
 		this.apiKey = opts.apiKey;
-		this.fetchFn = opts.fetchFn ?? fetch;
+		this.fetchFn = opts.fetchFn ?? defaultFetch;
 		this.baseUrl = opts.baseUrl.replace(/\/$/, '');
 		// Per-instance override: slow tiers (NIM cold starts) need more room
 		// than the 60s default. The deadline itself is unobservable from

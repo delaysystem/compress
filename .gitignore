@@ -5,7 +5,7 @@
 !.env.example
 *.vars
 vendor/
-data/
+/data/
 node_modules/
 dist/
 .wrangler/
@@ -35,10 +35,9 @@ PLAN.md
 CONTEXT.md
 
 
-# Lock files (regenerate locally with bun/npm install)
+# Lock files for non-npm package managers (package-lock.json is committed for reproducible builds)
 bun.lock
 bun.lockb
-package-lock.json
 pnpm-lock.yaml
 yarn.lock
 

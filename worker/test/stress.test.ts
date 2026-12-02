@@ -16,16 +16,14 @@ import { validateExpansion } from '../src/validator.ts';
 import { autofixV3, decodeV3, parseV3 } from '../src/wirev3.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', '..');
+const dataDir = join(here, '..', 'data');
 const dictV3 = dictFromJson(
-	JSON.parse(
-		readFileSync(join(root, 'data', 'derived', 'dict-ir-v3.json'), 'utf8'),
-	),
+	JSON.parse(readFileSync(join(dataDir, 'dict-ir-v3.json'), 'utf8')),
 );
 const markers = (
-	JSON.parse(
-		readFileSync(join(root, 'data', 'derived', 'marker-v3.json'), 'utf8'),
-	) as { aliases: Record<string, string> }
+	JSON.parse(readFileSync(join(dataDir, 'marker-v3.json'), 'utf8')) as {
+		aliases: Record<string, string>;
+	}
 ).aliases;
 
 describe('expander stress & edge cases', () => {

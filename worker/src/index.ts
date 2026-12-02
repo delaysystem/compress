@@ -1,16 +1,28 @@
 // Worker entry (production wiring). Secrets via env bindings (owner:
 // `wrangler secret put`). Dicts: bundled versioned snapshots (v0 + ir-v3)
-// plus marker-v3 alias table. LLM: multi-provider failover pool across
-// existing + 7 .dev.vars OpenAI-compatible providers. Spans: SPAN_KV binding
+// plus marker-v3 alias table vendored under worker/data/. LLM: multi-provider
+// failover pool across OpenAI-compatible providers. Spans: SPAN_KV binding
 // (unprovisioned until owner step -> explicit 501 path, tested).
-import dictV3Json from '../../data/derived/dict-ir-v3.json';
-import dictJson from '../../data/derived/dict-v0.json';
-import markerV3Json from '../../data/derived/marker-v3.json';
+// Security: fail-closed Bearer/X-API-Key auth, per-client rate limiting,
+// strict origin-allowlist CORS, body size cap, and structured request logs.
+
+import dictV3Json from '../data/dict-ir-v3.json';
+import dictJson from '../data/dict-v0.json';
+import markerV3Json from '../data/marker-v3.json';
 import { type AppDeps, routeRequest } from './app.ts';
 import { ExpansionCache } from './cache.ts';
 import { type Dictionary, dictFromJson } from './dict.ts';
 import type { Env } from './env.ts';
-import { buildProviderPoolFromEnv } from './providers.ts';
+import { ALL_PROVIDER_CONFIGS, buildProviderPoolFromEnv } from './providers.ts';
+import {
+	DEFAULT_MAX_BODY_BYTES,
+	DEFAULT_RATE_LIMIT_RPM,
+	DEFAULT_RATE_LIMIT_WINDOW_MS,
+	parseCsvList,
+	parsePositiveInt,
+	type SecurityPolicy,
+	SlidingWindowRateLimiter,
+} from './security.ts';
 import { spanStoreFromJson } from './spanref.ts';
 
 let cachedDicts:
@@ -24,12 +36,56 @@ let cachedDicts:
 
 const isolateCache = new ExpansionCache(512);
 let cachedPool: ReturnType<typeof buildProviderPoolFromEnv> | undefined;
+let cachedPoolFingerprint: string | undefined;
+let cachedRateLimiter: SlidingWindowRateLimiter | undefined;
+let cachedRateLimitRpm: number | undefined;
+
+function providerFingerprint(env: Env): string {
+	const rec = env as unknown as Record<string, unknown>;
+	return ALL_PROVIDER_CONFIGS.map((c) => {
+		const v = rec[c.keyName];
+		return typeof v === 'string' && v.length > 0 ? c.id : '';
+	})
+		.filter((s) => s.length > 0)
+		.join(',');
+}
 
 function getProviderPool(env: Env) {
-	if (cachedPool === undefined) {
+	const fp = providerFingerprint(env);
+	if (cachedPoolFingerprint !== fp) {
 		cachedPool = buildProviderPoolFromEnv(env);
+		cachedPoolFingerprint = fp;
 	}
 	return cachedPool;
+}
+
+function getRateLimiter(env: Env): SlidingWindowRateLimiter {
+	const rpm = parsePositiveInt(env.RATE_LIMIT_RPM, DEFAULT_RATE_LIMIT_RPM);
+	if (cachedRateLimiter === undefined || cachedRateLimitRpm !== rpm) {
+		cachedRateLimiter = new SlidingWindowRateLimiter({
+			limit: rpm,
+			windowMs: DEFAULT_RATE_LIMIT_WINDOW_MS,
+		});
+		cachedRateLimitRpm = rpm;
+	}
+	return cachedRateLimiter;
+}
+
+function buildSecurityPolicy(env: Env): SecurityPolicy {
+	const keys = [...parseCsvList(env.API_KEYS), ...parseCsvList(env.API_KEY)];
+	const allowUnauth = env.ALLOW_UNAUTHENTICATED === 'true';
+	return {
+		auth: {
+			mode: allowUnauth ? 'disabled' : 'required',
+			keys,
+		},
+		rateLimiter: getRateLimiter(env),
+		cors: {
+			allowedOrigins: parseCsvList(env.CORS_ALLOWED_ORIGINS),
+		},
+		maxBodyBytes: parsePositiveInt(env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES),
+		logRequests: true,
+	};
 }
 
 function getDicts() {
@@ -53,12 +109,21 @@ function getDicts() {
 
 function buildDeps(env: Env): AppDeps {
 	const dicts = getDicts();
+	const llm = getProviderPool(env);
+	const security = buildSecurityPolicy(env);
 	return {
 		dict: dicts.v0,
 		dicts: dicts.byVersion,
 		markers: dicts.markers,
 		cache: isolateCache,
-		llm: getProviderPool(env),
+		llm,
+		security,
+		readiness: {
+			authConfigured:
+				security.auth.mode === 'disabled' || security.auth.keys.length > 0,
+			llmConfigured: llm !== undefined,
+			spanStoreConfigured: env.SPAN_KV !== undefined,
+		},
 		loadSpans: async (kbVersion: string) => {
 			if (env.SPAN_KV === undefined) {
 				return { ok: false as const, reason: 'not-configured' as const };

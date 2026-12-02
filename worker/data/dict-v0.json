@@ -1,0 +1,16 @@
+{
+	"version": "v0",
+	"entries": [
+		{
+			"code": "a",
+			"template": "Refund eligible: {reason}",
+			"slots": ["reason"]
+		},
+		{ "code": "b", "template": "Support hours: {hours}", "slots": ["hours"] },
+		{ "code": "c", "template": "Phone: {phone}", "slots": ["phone"] },
+		{ "code": "d", "template": "Live chat: {url}", "slots": ["url"] },
+		{ "code": "k", "template": "Log in to account", "slots": [] },
+		{ "code": "m", "template": "Pickup available", "slots": [] },
+		{ "code": "w", "template": "Provide {a} or {b}", "slots": ["a", "b"] }
+	]
+}

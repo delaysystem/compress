@@ -22,6 +22,15 @@ export type FetchFn = (
 	body: ReadableStream<Uint8Array> | null;
 }>;
 
+/**
+ * Default fetch adapter. Must be a wrapper, not a bare `fetch` reference:
+ * workerd throws "Illegal invocation" when the global fetch is detached
+ * from its receiver (observed in production 2026-12-01: all Tier-3
+ * providers failed instantly). Calling fetch by name inside the closure
+ * keeps the correct receiver in both workerd and Node.
+ */
+export const defaultFetch: FetchFn = (url, init) => fetch(url, init);
+
 export interface CountTokensResult {
 	totalTokens: number;
 }
@@ -68,7 +77,7 @@ export class GeminiClient {
 			throw new Error('gemini: empty apiKey');
 		}
 		this.apiKey = opts.apiKey;
-		this.fetchFn = opts.fetchFn ?? fetch;
+		this.fetchFn = opts.fetchFn ?? defaultFetch;
 		this.baseUrl = opts.baseUrl ?? GEMINI_BASE_URL;
 	}
 

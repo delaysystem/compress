@@ -6,12 +6,28 @@
 		{ "tag": "v1", "new_sqlite_classes": ["BreakerStoreDO"] },
 		{ "tag": "v2", "deleted_classes": ["BreakerStoreDO"] }
 	],
+	"kv_namespaces": [
+		{ "binding": "SPAN_KV", "id": "613e353224f74e02bfd3730c810fd3ae" }
+	],
+	"vars": {
+		"RATE_LIMIT_RPM": "60",
+		"MAX_BODY_BYTES": "65536",
+		"CORS_ALLOWED_ORIGINS": ""
+	},
 	"observability": {
 		"enabled": true,
-		"logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 0.1 },
-		"traces": { "enabled": false }
+		"logs": {
+			"enabled": true,
+			"invocation_logs": true,
+			"head_sampling_rate": 1
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 0.1
+		}
 	}
-	// NOTE: no KV declared yet. Production span storage needs a namespace
-	// (owner step: wrangler kv:namespace create + binding here). Until then,
-	// span requests take the explicit 501 path (tested), never silent behavior.
+	// Owner provisioning steps before production deploy:
+	// 1. Set API keys: `wrangler secret put API_KEYS` (comma-separated for rotation).
+	// 2. Set at least one Tier-3 LLM provider secret (see .dev.vars.example).
+	// 3. DONE 2026-12-01: SPAN_KV namespace created and bound above.
 }

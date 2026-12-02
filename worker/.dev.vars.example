@@ -1,0 +1,27 @@
+# Local development environment template (copy to worker/.dev.vars; NEVER commit .dev.vars).
+# For production, provision secrets with: wrangler secret put <NAME>
+
+# --- API Authentication & Hardening (REQUIRED in production) ---
+# Comma-separated bearer keys (supports zero-downtime rotation).
+API_KEYS=
+# Set to "true" ONLY for local dev without API keys. Never set in production.
+ALLOW_UNAUTHENTICATED=false
+# Comma-separated exact browser origins (leave empty to deny all cross-origin requests).
+CORS_ALLOWED_ORIGINS=
+# Per-client requests per minute ceiling (default: 60).
+RATE_LIMIT_RPM=60
+# Max JSON request body size in bytes (default: 65536).
+MAX_BODY_BYTES=65536
+
+# --- Upstream LLM Providers (provision at least one for Tier 3 expansion) ---
+GROQ_API_KEY=
+CEREBRAS_API_KEY=
+NIM_API_KEY=
+OPENROUTER_API_KEY=
+OPENTYPHOON=
+ROUTMY=
+EXPERIMENTALLABS=
+ANYAPI=
+DREAMPROMPTING=
+REGOLO=
+FREEMODEL=

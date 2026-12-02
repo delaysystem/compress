@@ -114,5 +114,4 @@ Older finetunes (v11–v13) remain local under `vendor/models/` (gitignored).
 
 ## License
 
-Business Source License 1.1 — see [LICENSE](LICENSE). Non-production use is
-granted; the file states the Change Date and Change License.
+Apache License 2.0 — see [LICENSE](LICENSE).

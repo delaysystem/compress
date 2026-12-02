@@ -1,0 +1,29 @@
+services:
+  slm-expander:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: compress-slm:v13b
+    restart: unless-stopped
+    # Bind loopback only by default; front with mTLS/private tunnel in production.
+    ports:
+      - "127.0.0.1:9931:9931"
+    volumes:
+      - ../../vendor/models:/models:ro
+    environment:
+      SLM_MODEL: /models/lfm3-expand-v13b-q4km.gguf
+      SLM_PORT: "9931"
+      SLM_THREADS: "${SLM_THREADS:-4}"
+      # Set SLM_GPU_LAYERS=99 on GPU hosts (0 for CPU-only staging).
+      SLM_GPU_LAYERS: "${SLM_GPU_LAYERS:-0}"
+      SLM_CTX_SIZE: "2048"
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9931/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

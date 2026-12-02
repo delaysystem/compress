@@ -8,7 +8,7 @@
 // Request values are never echoed into error messages.
 
 import type { ExpansionCache } from './cache.ts';
-import { FAST_LATENCY_BUDGET_MS, NIM_API_KEY_NAME } from './config.ts';
+import { FAST_LATENCY_BUDGET_MS } from './config.ts';
 import type { Dictionary } from './dict.ts';
 import {
 	classifyLine,
@@ -26,10 +26,27 @@ import {
 import { type LadderResult, runLadder } from './ladder.ts';
 import { NO_THINK_EXTRA_BODY } from './openai.ts';
 import { tryFastRealize } from './realizer.ts';
+import {
+	baseSecurityHeaders,
+	clientRateLimitKey,
+	DEFAULT_MAX_BODY_BYTES,
+	rateLimitHeaders,
+	readJsonBodyWithLimit,
+	resolveCorsHeaders,
+	resolveRequestId,
+	type SecurityPolicy,
+	verifyRequestAuth,
+} from './security.ts';
 import type { SpanStore } from './spanref.ts';
 import { formatServerTiming, roundMs, type StageTimings } from './timing.ts';
 import { type ValidatorVerdict, validateExpansion } from './validator.ts';
 import { autofixV3, decodeV3, parseV3, type V3Segment } from './wirev3.ts';
+
+export interface ReadinessStatus {
+	authConfigured: boolean;
+	llmConfigured: boolean;
+	spanStoreConfigured: boolean;
+}
 
 export interface AppDeps {
 	dict: Dictionary;
@@ -38,6 +55,8 @@ export interface AppDeps {
 	cache?: ExpansionCache;
 	llm: ExpanderClient | undefined;
 	loadSpans: (kbVersion: string) => Promise<SpanLoad>;
+	security?: SecurityPolicy;
+	readiness?: ReadinessStatus;
 }
 
 export type SpanLoad =
@@ -60,6 +79,10 @@ export interface ParsedExpandBody {
 
 /** Conservative key-safe charset (no separators/control chars). Verified against KV at provisioning follow-up. */
 const KB_VERSION_RE = /^[A-Za-z0-9._-]+$/;
+const MAX_IR_CHARS = 16_384;
+const MAX_SLOT_VALUES = 128;
+const MAX_SLOT_VALUE_CHARS = 2_048;
+const MAX_WRAP_CHARS = 1_024;
 
 export type ParseBodyResult =
 	| { ok: true; value: ParsedExpandBody }
@@ -77,6 +100,9 @@ export function parseExpandBody(body: unknown): ParseBodyResult {
 	const ir = req('ir');
 	if (ir === undefined) {
 		return { ok: false, error: 'ir: required non-empty string' };
+	}
+	if (ir.length > MAX_IR_CHARS) {
+		return { ok: false, error: `ir: exceeds max length (${MAX_IR_CHARS})` };
 	}
 	const dictVersion = req('dictVersion');
 	if (dictVersion === undefined) {
@@ -96,10 +122,22 @@ export function parseExpandBody(body: unknown): ParseBodyResult {
 		if (!Array.isArray(rawSlots)) {
 			return { ok: false, error: 'slotValues: must be string[]' };
 		}
+		if (rawSlots.length > MAX_SLOT_VALUES) {
+			return {
+				ok: false,
+				error: `slotValues: exceeds max count (${MAX_SLOT_VALUES})`,
+			};
+		}
 		const checked: string[] = [];
 		for (const s of rawSlots) {
 			if (typeof s !== 'string') {
 				return { ok: false, error: 'slotValues: must be string[]' };
+			}
+			if (s.length > MAX_SLOT_VALUE_CHARS) {
+				return {
+					ok: false,
+					error: `slotValues: item exceeds max length (${MAX_SLOT_VALUE_CHARS})`,
+				};
 			}
 			checked.push(s);
 		}
@@ -109,9 +147,21 @@ export function parseExpandBody(body: unknown): ParseBodyResult {
 	if (greetRaw !== undefined && typeof greetRaw !== 'string') {
 		return { ok: false, error: 'greeting: must be a string' };
 	}
+	if (greetRaw !== undefined && greetRaw.length > MAX_WRAP_CHARS) {
+		return {
+			ok: false,
+			error: `greeting: exceeds max length (${MAX_WRAP_CHARS})`,
+		};
+	}
 	const signRaw = r.signoff;
 	if (signRaw !== undefined && typeof signRaw !== 'string') {
 		return { ok: false, error: 'signoff: must be a string' };
+	}
+	if (signRaw !== undefined && signRaw.length > MAX_WRAP_CHARS) {
+		return {
+			ok: false,
+			error: `signoff: exceeds max length (${MAX_WRAP_CHARS})`,
+		};
 	}
 	const repairRaw = r.repairAttempts;
 	if (
@@ -394,7 +444,7 @@ export async function handleExpand(
 		return {
 			status: 500,
 			json: {
-				error: `server misconfigured: ${NIM_API_KEY_NAME} binding missing`,
+				error: 'server misconfigured: no LLM provider binding configured',
 			},
 		};
 	}
@@ -539,47 +589,171 @@ function wrapWithCopy(
 	return parts.join('\n\n');
 }
 
+function emitRequestLog(
+	enabled: boolean | undefined,
+	entry: Record<string, unknown>,
+): void {
+	if (enabled !== true) {
+		return;
+	}
+	console.info(JSON.stringify({ event: 'http_request', ...entry }));
+}
+
 export async function routeRequest(
 	deps: AppDeps,
 	request: Request,
 ): Promise<Response> {
+	const t0 = performance.now();
 	const url = new URL(request.url);
+	const requestId = resolveRequestId(request);
+	const sec = deps.security;
+	const cors = resolveCorsHeaders(request, sec?.cors ?? { allowedOrigins: [] });
+	const commonHeaders: Record<string, string> = {
+		...baseSecurityHeaders(requestId),
+		...cors.headers,
+	};
+
+	const respondJson = (
+		body: unknown,
+		status: number,
+		extraHeaders?: Record<string, string>,
+		logMeta?: Record<string, unknown>,
+	): Response => {
+		emitRequestLog(sec?.logRequests, {
+			requestId,
+			method: request.method,
+			path: url.pathname,
+			status,
+			durationMs: roundMs(performance.now() - t0),
+			...logMeta,
+		});
+		return Response.json(body, {
+			status,
+			headers: { ...commonHeaders, ...extraHeaders },
+		});
+	};
+
+	if (request.method === 'OPTIONS') {
+		if (!cors.allowed) {
+			return respondJson({ error: 'origin not allowed' }, 403);
+		}
+		emitRequestLog(sec?.logRequests, {
+			requestId,
+			method: request.method,
+			path: url.pathname,
+			status: 204,
+			durationMs: roundMs(performance.now() - t0),
+		});
+		return new Response(null, { status: 204, headers: commonHeaders });
+	}
+
 	if (url.pathname === '/health' && request.method === 'GET') {
-		return Response.json({ ok: true, dictVersion: deps.dict.version });
+		return respondJson({ ok: true, dictVersion: deps.dict.version }, 200, {
+			'Cache-Control': 'no-store',
+		});
+	}
+	if (url.pathname === '/ready' && request.method === 'GET') {
+		const checks = deps.readiness ?? {
+			authConfigured:
+				sec === undefined ||
+				sec.auth.mode === 'disabled' ||
+				sec.auth.keys.length > 0,
+			llmConfigured: deps.llm !== undefined,
+			spanStoreConfigured: false,
+		};
+		const ready = checks.authConfigured && checks.llmConfigured;
+		return respondJson(
+			{
+				ok: ready,
+				dictVersion: deps.dict.version,
+				supportedDictVersions: Object.keys(
+					deps.dicts ?? { [deps.dict.version]: deps.dict },
+				),
+				checks,
+			},
+			ready ? 200 : 503,
+			{ 'Cache-Control': 'no-store' },
+		);
 	}
 	if (url.pathname === '/languages' && request.method === 'GET') {
-		return Response.json({ languages: listSupportedLanguages() });
+		return respondJson({ languages: listSupportedLanguages() }, 200);
 	}
-	if (url.pathname === '/expand') {
+
+	if (url.pathname === '/expand' || url.pathname === '/expand/stream') {
 		if (request.method !== 'POST') {
-			return Response.json({ error: 'method not allowed' }, { status: 405 });
+			return respondJson({ error: 'method not allowed' }, 405, {
+				Allow: 'POST, OPTIONS',
+			});
 		}
-		let body: unknown;
-		try {
-			body = await request.json();
-		} catch {
-			return Response.json({ error: 'invalid JSON body' }, { status: 400 });
+
+		// 1. Authenticate caller before parsing body or touching rate-limited LLM budget.
+		let keyId: string | undefined;
+		if (sec !== undefined) {
+			const auth = await verifyRequestAuth(request, sec.auth);
+			if (!auth.ok) {
+				return respondJson(
+					{ error: auth.error },
+					auth.status,
+					auth.status === 401
+						? { 'WWW-Authenticate': 'Bearer realm="compress"' }
+						: undefined,
+					{ authReason: auth.reason },
+				);
+			}
+			keyId = auth.keyId;
 		}
-		const r = await handleExpand(deps, body);
-		const headers: Record<string, string> = {};
+
+		// 2. Enforce per-key / per-IP rate limit.
+		let rlHeaders: Record<string, string> = {};
+		if (sec?.rateLimiter !== undefined) {
+			const decision = sec.rateLimiter.check(
+				clientRateLimitKey(request, keyId),
+			);
+			rlHeaders = rateLimitHeaders(decision);
+			if (!decision.allowed) {
+				return respondJson(
+					{ error: 'rate limit exceeded' },
+					429,
+					{ ...rlHeaders, 'Cache-Control': 'no-store' },
+					{ rateLimited: true, keyId },
+				);
+			}
+		}
+
+		// 3. Enforce hard body size cap before JSON parsing.
+		const parsedBody = await readJsonBodyWithLimit(
+			request,
+			sec?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES,
+		);
+		if (!parsedBody.ok) {
+			return respondJson(
+				{ error: parsedBody.error },
+				parsedBody.status,
+				{ ...rlHeaders, 'Cache-Control': 'no-store' },
+				{ keyId },
+			);
+		}
+
+		const r = await handleExpand(deps, parsedBody.body);
+		const extraHeaders: Record<string, string> = {
+			...rlHeaders,
+			'Cache-Control': 'no-store',
+		};
 		if (r.timings !== undefined) {
-			headers['Server-Timing'] = formatServerTiming(r.timings);
+			extraHeaders['Server-Timing'] = formatServerTiming(r.timings);
 		}
-		return Response.json(r.json, { status: r.status, headers });
-	}
-	if (url.pathname === '/expand/stream') {
-		if (request.method !== 'POST') {
-			return Response.json({ error: 'method not allowed' }, { status: 405 });
+
+		if (url.pathname === '/expand') {
+			return respondJson(r.json, r.status, extraHeaders, {
+				keyId,
+				tier: r.timings?.tier,
+				provider: r.timings?.provider,
+			});
 		}
-		let body: unknown;
-		try {
-			body = await request.json();
-		} catch {
-			return Response.json({ error: 'invalid JSON body' }, { status: 400 });
-		}
-		const r = await handleExpand(deps, body);
+
+		// /expand/stream SSE response
 		if (r.status !== 200) {
-			return Response.json(r.json, { status: r.status });
+			return respondJson(r.json, r.status, extraHeaders, { keyId });
 		}
 		const payload = r.json as { text?: string };
 		const encoder = new TextEncoder();
@@ -598,14 +772,26 @@ export async function routeRequest(
 				controller.close();
 			},
 		});
-		const headers: Record<string, string> = {
-			'Content-Type': 'text/event-stream; charset=utf-8',
-			'Cache-Control': 'no-cache',
-		};
-		if (r.timings !== undefined) {
-			headers['Server-Timing'] = formatServerTiming(r.timings);
-		}
-		return new Response(stream, { status: 200, headers });
+		emitRequestLog(sec?.logRequests, {
+			requestId,
+			method: request.method,
+			path: url.pathname,
+			status: 200,
+			durationMs: roundMs(performance.now() - t0),
+			keyId,
+			tier: r.timings?.tier,
+			provider: r.timings?.provider,
+		});
+		return new Response(stream, {
+			status: 200,
+			headers: {
+				...commonHeaders,
+				...extraHeaders,
+				'Content-Type': 'text/event-stream; charset=utf-8',
+				'Cache-Control': 'no-cache, no-store',
+			},
+		});
 	}
-	return Response.json({ error: 'not found' }, { status: 404 });
+
+	return respondJson({ error: 'not found' }, 404);
 }

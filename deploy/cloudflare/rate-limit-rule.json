@@ -1,0 +1,24 @@
+{
+	"description": "Edge rate limit for support-compressor /expand endpoints (complements isolate-local limiter)",
+	"phase": "http_ratelimit",
+	"rules": [
+		{
+			"description": "Limit /expand and /expand/stream to 60 requests per minute per client IP/key",
+			"expression": "(http.request.uri.path eq \"/expand\" or http.request.uri.path eq \"/expand/stream\") and http.request.method eq \"POST\"",
+			"action": "block",
+			"ratelimit": {
+				"characteristics": ["cf.colo.id", "ip.src"],
+				"period": 60,
+				"requests_per_period": 60,
+				"mitigation_timeout": 60
+			},
+			"enabled": true
+		},
+		{
+			"description": "Block oversized /expand payloads at the edge (>64 KiB)",
+			"expression": "(http.request.uri.path eq \"/expand\" or http.request.uri.path eq \"/expand/stream\") and to_number(http.request.headers[\"content-length\"][0]) gt 65536",
+			"action": "block",
+			"enabled": true
+		}
+	]
+}

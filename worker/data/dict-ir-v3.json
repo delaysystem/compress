@@ -1,0 +1,124 @@
+{
+	"version": "ir-v3",
+	"entries": [
+		{
+			"code": "AB",
+			"template": "Refund eligible: {reason}",
+			"slots": ["reason"]
+		},
+		{ "code": "BA", "template": "Support hours: {hours}", "slots": ["hours"] },
+		{ "code": "CA", "template": "Phone: {phone}", "slots": ["phone"] },
+		{ "code": "DA", "template": "Live chat: {url}", "slots": ["url"] },
+		{
+			"code": "EA",
+			"template": "Overnight shipping: {detail}",
+			"slots": ["detail"]
+		},
+		{
+			"code": "FA",
+			"template": "Policies vary by {scope}",
+			"slots": ["scope"]
+		},
+		{ "code": "GA", "template": "Visit {url}", "slots": ["url"] },
+		{ "code": "HA", "template": "Select {target}", "slots": ["target"] },
+		{
+			"code": "IA",
+			"template": "Standard shipping: {time}",
+			"slots": ["time"]
+		},
+		{
+			"code": "JA",
+			"template": "Standard shipping to {dest}: {time}",
+			"slots": ["dest", "time"]
+		},
+		{ "code": "KA", "template": "Log in to account", "slots": [] },
+		{ "code": "LB", "template": "Pickup at {loc}", "slots": ["loc"] },
+		{ "code": "MA", "template": "Pickup available", "slots": [] },
+		{ "code": "NA", "template": "Sign in to {portal}", "slots": ["portal"] },
+		{ "code": "OA", "template": "Open {a} or {b}", "slots": ["a", "b"] },
+		{ "code": "PA", "template": "Share {item}", "slots": ["item"] },
+		{ "code": "QA", "template": "Go to {area}", "slots": ["area"] },
+		{
+			"code": "RB",
+			"template": "Complaint noted: {topic}",
+			"slots": ["topic"]
+		},
+		{
+			"code": "SA",
+			"template": "Expedited shipping: {time}",
+			"slots": ["time"]
+		},
+		{
+			"code": "TA",
+			"template": "Unsubscribe via {target} at {where}",
+			"slots": ["target", "where"]
+		},
+		{ "code": "UA", "template": "Locate {doc} {id}", "slots": ["doc", "id"] },
+		{ "code": "VA", "template": "Choose {option}", "slots": ["option"] },
+		{ "code": "WA", "template": "Provide {a} or {b}", "slots": ["a", "b"] },
+		{ "code": "XB", "template": "Details at {url}", "slots": ["url"] },
+		{ "code": "YA", "template": "Shipping methods: {list}", "slots": ["list"] },
+		{
+			"code": "ZX",
+			"template": "Provide {doc} for {issue}",
+			"slots": ["doc", "issue"]
+		},
+		{ "code": "AD", "template": "Follow prompts to {goal}", "slots": ["goal"] },
+		{ "code": "AE", "template": "Sign in with {creds}", "slots": ["creds"] },
+		{
+			"code": "AF",
+			"template": "Refund amount: {amount}",
+			"slots": ["amount"]
+		},
+		{ "code": "AG", "template": "Serve {scope}", "slots": ["scope"] },
+		{ "code": "AH", "template": "Email: {email}", "slots": ["email"] },
+		{ "code": "AJ", "template": "Agent will {action}", "slots": ["action"] },
+		{ "code": "AK", "template": "Enter {credential}", "slots": ["credential"] },
+		{
+			"code": "AN",
+			"template": "Check {where} for {what}",
+			"slots": ["where", "what"]
+		},
+		{ "code": "AO", "template": "Pay via {methods}", "slots": ["methods"] },
+		{ "code": "AP", "template": "Specify {what}", "slots": ["what"] },
+		{ "code": "AQ", "template": "Describe {problem}", "slots": ["problem"] },
+		{
+			"code": "AR",
+			"template": "Refund eligible: {r1} and {r2}",
+			"slots": ["r1", "r2"]
+		},
+		{
+			"code": "AS",
+			"template": "Hours {h}; phone {p}; chat {u}",
+			"slots": ["h", "p", "u"]
+		},
+		{ "code": "AT", "template": "Phone {p} or chat {u}", "slots": ["p", "u"] },
+		{
+			"code": "AU",
+			"template": "Visit {url}, select {target}",
+			"slots": ["url", "target"]
+		},
+		{
+			"code": "AV",
+			"template": "Select {t1}, then {t2}",
+			"slots": ["t1", "t2"]
+		},
+		{
+			"code": "AW",
+			"template": "Select {target}, follow prompts to {goal}",
+			"slots": ["target", "goal"]
+		},
+		{ "code": "AX", "template": "Hours {h}; phone {p}", "slots": ["h", "p"] },
+		{
+			"code": "AZ",
+			"template": "Expedited {t1}; overnight {t2}",
+			"slots": ["t1", "t2"]
+		},
+		{
+			"code": "BB",
+			"template": "Refund eligible for {r}; note {policy}",
+			"slots": ["r", "policy"]
+		},
+		{ "code": "TX", "template": "{t}", "slots": ["t"] }
+	]
+}

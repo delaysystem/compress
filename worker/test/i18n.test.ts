@@ -17,11 +17,9 @@ import { validateExpansion } from '../src/validator.ts';
 import { decodeV3 } from '../src/wirev3.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', '..');
+const dataDir = join(here, '..', 'data');
 const dictV3 = dictFromJson(
-	JSON.parse(
-		readFileSync(join(root, 'data', 'derived', 'dict-ir-v3.json'), 'utf8'),
-	),
+	JSON.parse(readFileSync(join(dataDir, 'dict-ir-v3.json'), 'utf8')),
 );
 
 describe('i18n language registry (20 most spoken languages)', () => {
